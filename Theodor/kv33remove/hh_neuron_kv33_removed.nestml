@@ -1,0 +1,117 @@
+model hh_neuron_sca13_Kv31Kv33:
+    # Based on hh_neuron_sca13_Na500: the old I_HT is split into Kv3.1 (Macica) + Kv3.3 (Desai 2008)
+    state:
+        V_m mV = -64.2 mV
+        V_m_old mV = -64.2 mV
+        refr_t ms = 0 ms
+
+        # Kv3.1 (unchanged)
+        n real = 0.095539594
+        p real = 0.999965217
+        # Kv3.3 (Desai 2008) - steady-state values at -64.2 mV
+        n33 real = 0.033309203
+        p33 real = 0.999855017
+        # I_LT and I_Na (unchanged)
+        l real = 0.123725035
+        r real = 0.447503451
+        m real = 0.060889231
+        h real = 0.652801590
+
+    parameters:
+        # --- Kv3 ---
+        g_Kv3_tot nS = 150.0 nS   # total Kv3 conductance (Kv3.1 + Kv3.3)
+        f_Kv33 real = 0.5         # share of g_Kv3_tot that is Kv3.3 (0..1)
+        block_Kv33 real = 0.0     # 0 = WT, 1 = Kv3.3 fully blocked (SCA13 / KO)
+        comp_Kv31 real = 0.0      # 0 = no compensation, 1 = Kv3.1 replaces all lost Kv3.3
+        q_Kv33 real = 1.0         # speed factor for Kv3.3 gates (1 = Desai at room temp)
+        phos_Kv33 real = 0.0      # 0 = control, 1 = PKC-phosphorylated (Desai Fig. 8)
+
+        # --- other conductances (unchanged) ---
+        g_LT nS = 30.0 nS
+        g_Na nS = 500.0 nS
+        g_L nS = 3.0 nS
+        dV_l mV = -10.0 mV
+
+        E_K mV = -80.0 mV
+        E_Na mV = 50.0 mV
+        E_L mV = -57.57 mV
+
+        C_m pF = 10.0 pF
+        refr_T ms = 0.5 ms
+
+        tau_syn_exc ms = 0.2 ms
+        tau_syn_inh ms = 2.0 ms
+        I_e pA = 0 pA
+
+    equations:
+        # Synapses
+        kernel K_syn_inh = (e/tau_syn_inh) * t * exp(-t/tau_syn_inh)
+        kernel K_syn_exc = (e/tau_syn_exc) * t * exp(-t/tau_syn_exc)
+        inline I_syn_exc pA = convolve(K_syn_exc, exc_spikes) * pA
+        inline I_syn_inh pA = convolve(K_syn_inh, inh_spikes) * pA
+
+        # Effective conductances (recomputed at every step -> SetStatus works without recompiling)
+        inline g_Kv33_eff nS = g_Kv3_tot * f_Kv33 * (1 - block_Kv33) * (1 + phos_Kv33)
+        inline g_Kv31_eff nS = g_Kv3_tot * (1 - f_Kv33) + g_Kv3_tot * f_Kv33 * block_Kv33 * comp_Kv31
+        # Kv3.3 non-inactivating fraction: 0.23 (control) -> 0.9 (PKC)
+        inline a_Kv33 real = 0.23 + 0.67 * phos_Kv33
+
+        # Ionic currents
+        recordable inline I_Kv31 pA = g_Kv31_eff * n**3 * (0.8 + 0.2 * p) * (V_m - E_K)
+        recordable inline I_Kv33 pA = g_Kv33_eff * n33**3 * (a_Kv33 + (1 - a_Kv33) * p33) * (V_m - E_K)
+        recordable inline I_HT pA = I_Kv31 + I_Kv33      # total, for comparison with old runs
+        recordable inline I_LT pA = g_LT * l * r * (V_m - E_K)
+        recordable inline I_Na pA = g_Na * (m**3) * h * (V_m - E_Na)
+        recordable inline I_Leak pA = g_L * (V_m - E_L)
+
+        # Kv3.1 kinetics (unchanged)
+        inline alpha_n real = 0.2719 * exp(0.04 * V_m / mV)
+        inline beta_n real  = 0.1974
+        n' = (alpha_n * (1 - n) - beta_n * n) / ms
+        inline alpha_p real = 0.00713 * exp(-0.1942 * V_m / mV)
+        inline beta_p real  = 0.0935 * exp(0.0058 * V_m / mV)
+        p' = (alpha_p * (1 - p) - beta_p * p) / ms
+
+        # Kv3.3 kinetics (Desai et al. 2008, Methods)
+        inline alpha_n33 real = q_Kv33 * 0.039 * exp(0.0467 * V_m / mV)
+        inline beta_n33 real  = q_Kv33 * 0.0868 * exp(0.0067 * V_m / mV)
+        n33' = (alpha_n33 * (1 - n33) - beta_n33 * n33) / ms
+        inline alpha_p33 real = q_Kv33 * 0.000045 * exp(-0.18925 * V_m / mV)
+        inline beta_p33 real  = q_Kv33 * 0.00246 * exp(0.01075 * V_m / mV)
+        p33' = (alpha_p33 * (1 - p33) - beta_p33 * p33) / ms
+
+        # I_LT and I_Na kinetics (unchanged)
+        inline alpha_l real = 1.2 * exp(0.03512 * (V_m - dV_l) / mV)
+        inline beta_l real  = 0.2248 * exp(-0.0319 * (V_m - dV_l) / mV)
+        l' = (alpha_l * (1 - l) - beta_l * l) / ms
+        inline alpha_r real = 0.0438 * exp(-0.0053 * V_m / mV)
+        inline beta_r real  = 0.0562 * exp(-0.0047 * V_m / mV)
+        r' = (alpha_r * (1 - r) - beta_r * r) / ms
+        inline alpha_m real = 76.4 * exp(0.037 * V_m / mV)
+        inline beta_m real  = 6.93 * exp(-0.043 * V_m / mV)
+        m' = (alpha_m * (1 - m) - beta_m * m) / ms
+        inline alpha_h real = 0.00013 * exp(-0.1216 * V_m / mV)
+        inline beta_h real  = 1.999 * exp(0.0384 * V_m / mV)
+        h' = (alpha_h * (1 - h) - beta_h * h) / ms
+
+        V_m' = ( -(I_Kv31 + I_Kv33 + I_LT + I_Na + I_Leak) + I_e + I_stim + I_syn_exc - I_syn_inh ) / C_m
+        refr_t' = -1e3 * ms/s
+
+    input:
+        exc_spikes <- excitatory spike
+        inh_spikes <- inhibitory spike
+        I_stim pA <- continuous
+
+    output:
+        spike
+
+    update:
+        V_m_old = V_m
+        if refr_t > 0 ms:
+            integrate_odes(V_m, n, p, n33, p33, l, r, m, h, refr_t)
+        else:
+            integrate_odes(V_m, n, p, n33, p33, l, r, m, h)
+
+    onCondition(refr_t <= 0 ms and V_m > -10 mV and V_m_old > V_m):
+        refr_t = refr_T
+        emit_spike()
