@@ -1,0 +1,135 @@
+model hh_mntb_C_wt_ko_35C:
+    # MNTB neuron fitted to REF3 (WT, 35 C) by 07_12_model_search, run C_wt_ko (rank 0), temperature factors for 35 C.
+    # Fit cost 4.36; see 07_12_model_search/README.md. Kv3 activation Q10 = 4.99.
+    # Same channels and kinetics as 05_12_a_unique_model / 05_12_b_Kv2 (Wang/Macica Na, I_LT, Kv3;
+    # Johnston 2008 Kv2.2), but every quantity that the search varies is a parameter, so one compiled
+    # module covers 23 and 35 C, with and without Kv2.2, and all conductance sets:
+    #   - temperature factors phi_* are set from Python (phi = Q10^((T - T_ref) / 10));
+    #   - slope factor k_l of the I_LT activation;
+    #   - voltage shifts of Na activation (dV_m), Na inactivation (dV_h), Kv3 activation (dV_n), I_LT activation (dV_l);
+    #   - Kv3.1 / Kv3.3 share the Wang kinetics (gates n, p) and differ only in their scale factors;
+    #   - excitatory / inhibitory spike inputs as in the group's models (exc_spikes, inh_spikes).
+    # With dV_m = dV_h = dV_n = 0, k_l = 1, p_frac = 0.2 the equations are those of 05_12_b_Kv2.
+    # Initial state values are overwritten from Python with the steady state of each parameter set.
+    state:
+        V_m mV = -64.2 mV
+        V_m_old mV = -64.2 mV
+        refr_t ms = 0 ms
+        n real = 0.132856149          # Kv3 activation
+        p real = 0.999965217             # Kv3 inactivation
+        l real = 0.097084037          # I_LT activation
+        r real = 0.447503451          # I_LT inactivation
+        m real = 0.090979069          # Na activation
+        h real = 0.841061243          # Na inactivation
+        m2 real = 0.001018008          # Kv2.2 activation
+        h2 real = 0.963332878          # Kv2.2 inactivation
+
+    parameters:
+        # conductances
+        g_Na nS = 345.009 nS
+        g_LT nS = 80.4477 nS
+        g_L nS = 8.51509 nS
+        g_Kv3 nS = 172.579 nS      # total Kv3 (Kv3.1 + Kv3.3)
+        f_Kv33 real = 0.5        # Kv3.3 fraction of g_Kv3
+        s_Kv31 real = 1.0        # Kv3.1 scale (0 = KO, TEA = 0 for both)
+        s_Kv33 real = 1.0        # Kv3.3 scale (0 = KO)
+        g_Kv2 nS = 42.1042 nS        # Kv2.2 (Johnston 2008: 37 nS); 0 = no Kv2.2
+        s_Kv2 real = 1.0         # Kv2.2 scale (0 = KO)
+        p_frac real = 0.319055        # inactivating fraction of Kv3: n^3 * ((1 - p_frac) + p_frac * p)
+
+        # voltage shifts (positive = curve moved to more positive potentials)
+        dV_m mV = -5.42673 mV
+        dV_h mV = 6.4673 mV
+        dV_n mV = -9.2965 mV
+        dV_l mV = -5.93503 mV
+        k_l real = 1.0           # slope factor of the I_LT activation (1 = Wang, slope ~15 mV; 2 -> ~7.5 mV, Kv1-like)
+        dV_Kv2 mV = 7.0 mV       # removes Johnston's -7 mV junction potential correction
+
+        # temperature factors (1 at 23 C; set from Python)
+        phi_m real = 3.73719
+        phi_h real = 2.80217
+        phi_n real = 6.88452
+        phi_p real = 1
+        phi_l real = 3.73719
+        phi_r real = 1
+        phi_m2 real = 3.4822
+        phi_h2 real = 2.52605
+
+        E_K mV = -80.0 mV
+        E_Na mV = 50.0 mV
+        E_L mV = -59.8178 mV
+        C_m pF = 11.8 pF
+        refr_T ms = 0.5 ms
+        I_e pA = 0 pA
+
+        # synaptic inputs, identical to the group's models (05_12_a / 05_12_b): alpha-shaped currents
+        tau_syn_exc ms = 0.2 ms
+        tau_syn_inh ms = 2.0 ms
+
+    equations:
+        # synapses (as in 05_12_a / 05_12_b; unused when no spikes are connected)
+        kernel K_syn_inh = (e/tau_syn_inh) * t * exp(-t/tau_syn_inh)
+        kernel K_syn_exc = (e/tau_syn_exc) * t * exp(-t/tau_syn_exc)
+        inline I_syn_exc pA = convolve(K_syn_exc, exc_spikes) * pA
+        inline I_syn_inh pA = convolve(K_syn_inh, inh_spikes) * pA
+
+        recordable inline I_Kv31 pA = s_Kv31 * (1 - f_Kv33) * g_Kv3 * n**3 * ((1 - p_frac) + p_frac * p) * (V_m - E_K)
+        recordable inline I_Kv33 pA = s_Kv33 * f_Kv33 * g_Kv3 * n**3 * ((1 - p_frac) + p_frac * p) * (V_m - E_K)
+        recordable inline I_HT pA = I_Kv31 + I_Kv33
+        recordable inline I_Kv2 pA = s_Kv2 * g_Kv2 * m2 * h2 * (V_m - E_K)
+        recordable inline I_LT pA = g_LT * l * r * (V_m - E_K)
+        recordable inline I_Na pA = g_Na * m**3 * h * (V_m - E_Na)
+        recordable inline I_Leak pA = g_L * (V_m - E_L)
+
+        # Kv3 (Wang/Macica)
+        inline alpha_n real = 0.2719 * exp(0.04 * (V_m - dV_n) / mV)
+        inline beta_n real  = 0.1974
+        n' = phi_n * (alpha_n * (1 - n) - beta_n * n) / ms
+        inline alpha_p real = 0.00713 * exp(-0.1942 * V_m / mV)
+        inline beta_p real  = 0.0935 * exp(0.0058 * V_m / mV)
+        p' = phi_p * (alpha_p * (1 - p) - beta_p * p) / ms
+
+        # I_LT (Wang)
+        inline alpha_l real = 1.2 * exp(0.03512 * k_l * (V_m - dV_l) / mV)
+        inline beta_l real  = 0.2248 * exp(-0.0319 * k_l * (V_m - dV_l) / mV)
+        l' = phi_l * (alpha_l * (1 - l) - beta_l * l) / ms
+        inline alpha_r real = 0.0438 * exp(-0.0053 * V_m / mV)
+        inline beta_r real  = 0.0562 * exp(-0.0047 * V_m / mV)
+        r' = phi_r * (alpha_r * (1 - r) - beta_r * r) / ms
+
+        # Na (Wang m, Wang h)
+        inline alpha_m real = 76.4 * exp(0.037 * (V_m - dV_m) / mV)
+        inline beta_m real  = 6.93 * exp(-0.043 * (V_m - dV_m) / mV)
+        m' = phi_m * (alpha_m * (1 - m) - beta_m * m) / ms
+        inline alpha_h real = 0.00013 * exp(-0.1216 * (V_m - dV_h) / mV)
+        inline beta_h real  = 1.999 * exp(0.0384 * (V_m - dV_h) / mV)
+        h' = phi_h * (alpha_h * (1 - h) - beta_h * h) / ms
+
+        # Kv2.2 (Johnston 2008)
+        inline m2_inf real = 1 / (1 + exp(-(V_m - dV_Kv2 + 9.2 mV) / 9.0 mV))
+        inline h2_inf real = 1 / (1 + exp((V_m - dV_Kv2 + 35.9 mV) / 10.8 mV))
+        inline tau_m2 ms = (1003 / (0.0301 * exp((V_m - dV_Kv2 + 95.2 mV) / 11.0 mV) + 99.0 * exp((V_m - dV_Kv2 + 39.7 mV) / (-10.9 mV))) + 4.19) * ms
+        m2' = phi_m2 * (m2_inf - m2) / tau_m2
+        h2' = phi_h2 * (h2_inf - h2) / (900 ms)
+
+        V_m' = ( -(I_HT + I_Kv2 + I_LT + I_Na + I_Leak) + I_e + I_stim + I_syn_exc - I_syn_inh ) / C_m
+        refr_t' = -1e3 * ms/s
+
+    input:
+        exc_spikes <- excitatory spike
+        inh_spikes <- inhibitory spike
+        I_stim pA <- continuous
+
+    output:
+        spike
+
+    update:
+        V_m_old = V_m
+        if refr_t > 0 ms:
+            integrate_odes(V_m, n, p, l, r, m, h, m2, h2, refr_t)
+        else:
+            integrate_odes(V_m, n, p, l, r, m, h, m2, h2)
+
+    onCondition(refr_t <= 0 ms and V_m > -10 mV and V_m_old > V_m):
+        refr_t = refr_T
+        emit_spike()
