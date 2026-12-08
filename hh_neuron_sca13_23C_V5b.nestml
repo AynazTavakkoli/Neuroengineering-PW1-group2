@@ -1,0 +1,197 @@
+model hh_neuron_sca13_23C_V5b:
+    # V5b: Wang native branch + original temperature-specific CP homomer fits from Het + Kv2.2.
+    # All conductances and genotype weights assigned by sca13_v5.py.
+    state:
+        V_m mV = -64.2 mV        # resting potential
+        V_m_old mV = -64.2 mV
+        refr_t ms = 0 ms
+
+        n real = 0.095539594
+        p real = 0.999965217
+
+        # gating variables (steady state at -64.2 mV)
+        n31 real = 0.168458461959   # Kv3.1 activation
+        q31 real = 0.750299883627   # Kv3.1 inactivation
+        n33 real = 0.169934741447   # Kv3.3 activation
+        q33 real = 0.956827022160   # Kv3.3 inactivation
+        l real = 0.123725035293     # I_LT activation
+        r real = 0.447503450576     # I_LT inactivation
+        m real = 0.060889230535     # I_Na activation
+        h real = 0.652801590215     # I_Na inactivation
+
+        m2 real = 0.001018008088    # Kv2.2 activation
+        h2 real = 0.963332877787    # Kv2.2 inactivation
+
+    parameters:
+        s_native real = 1.0
+        phi_n real = 1
+        phi_p real = 1.0
+
+        # maximal conductances
+        g_LT nS = 30.0 nS
+        g_Na nS = 500.0 nS
+        g_L nS = 3.0 nS          # leak
+
+        # Kv3: total conductance, Kv3.3 fraction and scale factors
+        g_Kv3 nS = 150.0 nS      # total Kv3 conductance (Kv3.1 + Kv3.3)
+        f_Kv33 real = 0.5        # Kv3.3 fraction of g_Kv3
+        s_Kv31 real = 0.0        # Kv3.1 scale factor (0 = Kv3.1 knockout)
+        s_Kv33 real = 0.0        # Kv3.3 scale factor (0 = Kv3.3 knockout)
+
+        # Kv3.1 kinetics (rates in 1/ms, slopes in 1/mV)
+        k_a_n31 real = 0.262621
+        e_a_n31 real = 0.0419809
+        k_b_n31 real = 0.25522
+        e_b_n31 real = 0.0166666
+        k_a_q31 real = 0.000227897
+        e_a_q31 real = -0.012883
+        k_b_q31 real = 0.000350537
+        e_b_q31 real = 0.010961
+        r_Kv31 real = 0.1297     # non-inactivating fraction
+
+        # Kv3.3 kinetics
+        k_a_n33 real = 0.453915
+        e_a_n33 real = 0.0300707
+        k_b_n33 real = 0.551895
+        e_b_n33 real = 0.00840961
+        k_a_q33 real = 0.000208899
+        e_a_q33 real = -0.0247273
+        k_b_q33 real = 0.000589975
+        e_b_q33 real = 0.0397063
+        r_Kv33 real = 0.0490     # non-inactivating fraction
+
+        # shifts of the Kv3 activation (n) and inactivation (q) curves (0 = Channelpedia fit)
+        dV_n mV = 0.0 mV
+        dV_q mV = 0.0 mV
+
+        # Kv2.2 (Johnston et al. 2008)
+        g_Kv2 nS = 0.0 nS       # peak Kv2.2 conductance
+        s_Kv2 real = 1.0         # Kv2.2 scale factor (0 = Kv2.2 knockout)
+        dV_Kv2 mV = 7.0 mV       # removes Johnston's -7 mV junction potential correction
+        phi_m2 real = 0.660       # Kv2.2 activation (Q10 4, from 26 C)
+        phi_h2 real = 0.734       # Kv2.2 inactivation (Q10 2.8, from 26 C)
+
+        # shift of the I_LT activation curve
+        dV_l mV = -10.0 mV
+
+        # CP rates already temperature-specific: no additional CP kinetic Q10.
+        phi_n31 real = 1.0  # temperature already included in fit
+        phi_q31 real = 1.0  # temperature already included in fit
+        phi_n33 real = 1.0  # temperature already included in fit
+        phi_q33 real = 1.0  # temperature already included in fit
+        phi_m real = 1.0         # original 23 C kinetics
+        phi_h real = 1.0         # original 23 C kinetics
+        phi_l real = 1.0         # original 23 C kinetics
+        phi_r real = 1.0         # original 23 C kinetics
+
+        # reversal potentials
+        E_K mV = -80.0 mV
+        E_Na mV = 50.0 mV
+        E_L mV = -57.57 mV       # set for a resting potential of -64.2 mV
+
+        C_m pF = 10.0 pF         # membrane capacitance
+        refr_T ms = 0.5 ms       # refractory period
+
+        # synaptic and stimulus parameters
+        tau_syn_exc ms = 0.2 ms
+        tau_syn_inh ms = 2.0 ms
+        I_e pA = 0 pA            # constant input current
+
+    equations:
+        # synapses
+        kernel K_syn_inh = (e/tau_syn_inh) * t * exp(-t/tau_syn_inh)
+        kernel K_syn_exc = (e/tau_syn_exc) * t * exp(-t/tau_syn_exc)
+        inline I_syn_exc pA = convolve(K_syn_exc, exc_spikes) * pA
+        inline I_syn_inh pA = convolve(K_syn_inh, inh_spikes) * pA
+
+        # Kv3.1 and Kv3.3 currents
+        recordable inline I_Kv31 pA = s_Kv31 * (1 - f_Kv33) * g_Kv3 * n31**3 * (r_Kv31 + (1 - r_Kv31) * q31) * (V_m - E_K)
+        recordable inline I_Kv33 pA = s_Kv33 * f_Kv33 * g_Kv3 * n33**3 * (r_Kv33 + (1 - r_Kv33) * q33) * (V_m - E_K)
+        recordable inline I_native pA = s_native * g_Kv3 * n**3 * (0.8 + 0.2 * p) * (V_m - E_K)
+        recordable inline I_HT pA = I_native + I_Kv31 + I_Kv33
+
+        # Kv2.2 current
+        recordable inline I_Kv2 pA = s_Kv2 * g_Kv2 * m2 * h2 * (V_m - E_K)
+
+        # other ionic currents
+        recordable inline I_LT pA = g_LT * l * r * (V_m - E_K)
+        recordable inline I_Na pA = g_Na * (m**3) * h * (V_m - E_Na)
+        recordable inline I_Leak pA = g_L * (V_m - E_L)
+
+        # Kv3 native Wang kinetics
+        inline alpha_n real = 0.2719 * exp(0.04 * V_m / mV)
+        inline beta_n real  = 0.1974
+        n' = phi_n * (alpha_n * (1 - n) - beta_n * n) / ms
+
+        inline alpha_p real = 0.00713 * exp(-0.1942 * V_m / mV)
+        inline beta_p real  = 0.0935 * exp(0.0058 * V_m / mV)
+        p' = phi_p * (alpha_p * (1 - p) - beta_p * p) / ms
+
+        # Kv3.1 kinetics
+        inline alpha_n31 real = k_a_n31 * exp(e_a_n31 * (V_m - dV_n) / mV)
+        inline beta_n31 real  = k_b_n31 * exp(e_b_n31 * (V_m - dV_n) / mV)
+        n31' = phi_n31 * (alpha_n31 * (1 - n31) - beta_n31 * n31) / ms
+
+        inline alpha_q31 real = k_a_q31 * exp(e_a_q31 * (V_m - dV_q) / mV)
+        inline beta_q31 real  = k_b_q31 * exp(e_b_q31 * (V_m - dV_q) / mV)
+        q31' = phi_q31 * (alpha_q31 * (1 - q31) - beta_q31 * q31) / ms
+
+        # Kv3.3 kinetics
+        inline alpha_n33 real = k_a_n33 * exp(e_a_n33 * (V_m - dV_n) / mV)
+        inline beta_n33 real  = k_b_n33 * exp(e_b_n33 * (V_m - dV_n) / mV)
+        n33' = phi_n33 * (alpha_n33 * (1 - n33) - beta_n33 * n33) / ms
+
+        inline alpha_q33 real = k_a_q33 * exp(e_a_q33 * (V_m - dV_q) / mV)
+        inline beta_q33 real  = k_b_q33 * exp(e_b_q33 * (V_m - dV_q) / mV)
+        q33' = phi_q33 * (alpha_q33 * (1 - q33) - beta_q33 * q33) / ms
+
+        # I_LT kinetics (activation shifted by dV_l)
+        inline alpha_l real = 1.2 * exp(0.03512 * (V_m - dV_l) / mV)
+        inline beta_l real  = 0.2248 * exp(-0.0319 * (V_m - dV_l) / mV)
+        l' = phi_l * (alpha_l * (1 - l) - beta_l * l) / ms
+
+        inline alpha_r real = 0.0438 * exp(-0.0053 * V_m / mV)
+        inline beta_r real  = 0.0562 * exp(-0.0047 * V_m / mV)
+        r' = phi_r * (alpha_r * (1 - r) - beta_r * r) / ms
+
+        # I_Na kinetics (Wang m and h)
+        inline alpha_m real = 76.4 * exp(0.037 * V_m / mV)
+        inline beta_m real  = 6.93 * exp(-0.043 * V_m / mV)
+        m' = phi_m * (alpha_m * (1 - m) - beta_m * m) / ms
+
+        inline alpha_h real = 0.00013 * exp(-0.1216 * V_m / mV)
+        inline beta_h real  = 1.999 * exp(0.0384 * V_m / mV)
+        h' = phi_h * (alpha_h * (1 - h) - beta_h * h) / ms
+
+        # Kv2.2 kinetics (Johnston et al. 2008, shifted by dV_Kv2)
+        inline m2_inf real = 1 / (1 + exp(-(V_m - dV_Kv2 + 9.2 mV) / 9.0 mV))
+        inline h2_inf real = 1 / (1 + exp((V_m - dV_Kv2 + 35.9 mV) / 10.8 mV))
+        inline tau_m2 ms = (1003 / (0.0301 * exp((V_m - dV_Kv2 + 95.2 mV) / 11.0 mV) + 99.0 * exp((V_m - dV_Kv2 + 39.7 mV) / (-10.9 mV))) + 4.19) * ms
+        inline tau_h2 ms = 900 ms
+        m2' = phi_m2 * (m2_inf - m2) / tau_m2
+        h2' = phi_h2 * (h2_inf - h2) / tau_h2
+
+        # membrane potential
+        V_m' = ( -(I_HT + I_Kv2 + I_LT + I_Na + I_Leak) + I_e + I_stim + I_syn_exc - I_syn_inh ) / C_m
+
+        # refractory timer
+        refr_t' = -1e3 * ms/s
+
+    input:
+        exc_spikes <- excitatory spike
+        inh_spikes <- inhibitory spike
+        I_stim pA <- continuous
+
+    output:
+        spike
+
+    update:
+        V_m_old = V_m
+        if refr_t > 0 ms:
+            integrate_odes(V_m, n, p, n31, q31, n33, q33, l, r, m, h, m2, h2, refr_t)
+        else:
+            integrate_odes(V_m, n, p, n31, q31, n33, q33, l, r, m, h, m2, h2)
+
+    onCondition(refr_t <= 0 ms and V_m_old <= -10 mV and V_m > -10 mV):
+        refr_t = refr_T
+        emit_spike()
