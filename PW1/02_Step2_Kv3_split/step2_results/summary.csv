@@ -1,0 +1,10 @@
+,hh_neuron_sca13_Na500_split
+A: split f=0.50 identical to Na500,True
+"B: hw ratio KO31 / KO33, f=0.5, step 2x rheobase",1.09 / 1.09
+"B: hw ratio KO31 / KO33, f=0.36, step 2x rheobase",1.13 / 1.06
+C: Kv3 current at +10 mV WT / KO31 / KO33 (nA),3.59 / 1.79 / 1.79
+D: WT current for 50% firing 100/200/400 Hz (pA),500 / 600 / 900
+"D: max success at 400 Hz, all configurations",1.00 / 1.00 / 1.00 / 1.00 / 1.00
+"E: critical frequency control / PMA both / PMA Kv3.1 only, same kinetics (Hz)",350 / 370 / 370
+"E: critical frequency control / PMA both / PMA Kv3.1 only, Desai inactivation (Hz)",350 / 370 / 370
+F: Kv3.3 inactivation tau at +40-ish / +70 mV (ms),294 / 192

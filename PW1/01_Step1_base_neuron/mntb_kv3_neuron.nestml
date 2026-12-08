@@ -1,0 +1,223 @@
+# mntb_kv3_neuron - MNTB principal neuron with I_Na, I_LT (Kv1) and I_Kv3 (Kv3.1)
+# ################################################################################
+#
+# Description
+# +++++++++++
+#
+# Single-compartment Hodgkin-Huxley-type description of a principal neuron of the
+# medial nucleus of the trapezoid body (MNTB), as used in Wang et al. (1998)
+# and Macica et al. (2003).
+#
+# PW1, step 1 ("Base neuron"): currents I_Na, I_LT, I_Kv3, I_L with the
+# parameter set of REF 1 (Macica et al. 2003). Kv3 is NOT yet split into
+# Kv3.1 and Kv3.3 (step 2) and there is no R420H mutation (step 3).
+#
+# Sign convention (same as the course file hh_psc_alpha_neuron.nestml)
+# ionic currents are positive when outward and enter V_m' with a minus sign.
+#
+#   C_m dV/dt = -(I_Na + I_LT + I_Kv3 + I_L) + I_e + I_stim + I_syn_exc - I_syn_inh
+#
+#   I_Na  = g_Na  * m^3 * h * (V - E_Na)
+#   I_LT  = g_LT  * l * r * (V - E_K)
+#   I_Kv3 = g_Kv3 * n^3 * (1 - gamma_Kv3 + gamma_Kv3 * p) * (V - E_K)
+#   I_L   = g_L   * (V - E_L)
+#
+# This is the same as the paper notation (Macica 2003):
+#   C dV/dt = I_Na + I_Kv3.1 + I_LT + I_L + I_ext,   with I = g * (E - V)
+#   I_Kv3.1 = g_Kv3.1 * n^3 * (0.8 + 0.2 p) * (-80 - V)   -> gamma_Kv3 = 0.2
+#
+# Gating variables x = m, h, l, r, n, p:
+#   dx/dt   = alpha_x(V) * (1 - x) - beta_x(V) * x
+#   alpha_x = k_alpha_x * exp(eta_alpha_x * V)
+#   beta_x  = k_beta_x  * exp(eta_beta_x  * V)
+#   with V in mV, k in 1/ms, eta in 1/mV (Wang 1998, eq. 1; Macica 2003, Methods).
+#
+# State variable names: Act_m, Inact_h (sodium), Act_l, Inact_r (I_LT),
+# Act_n, Inact_p (I_Kv3).
+#
+# Spike detection (only for the spike_recorder, it does not change the
+# dynamics): a spike is emitted at a local maximum of V_m above V_spike_th.
+# The default V_spike_th = -10 mV is the failure criterion of Macica et al.
+# (2003): a stimulus that does not depolarize the cell above -10 mV is a
+# failure. refr_T is only a dead time of the detector.
+#
+# Notes
+# +++++
+#
+# - All parameters were fitted at room temperature (22-25 C).
+# - The p gate is stiff at rest (alpha_p is about 2000 1/ms at -65 mV):
+#   NESTML uses an adaptive GSL solver, keep it.
+# - With the default parameters the resting potential is about -64.5 mV
+#   (Macica et al. measured -64.2 mV). V_m_init is set to this value and
+#   all gating variables start at their steady state at V_m_init.
+# - Sodium inactivation (h): Macica (2003) and Wang (1998) print different
+#   kinetics with the same h_inf. Wang values, if you want to test them:
+#   k_alpha_h = 0.00013, eta_alpha_h = -0.1216, k_beta_h = 1.999,
+#   eta_beta_h = 0.0384 (all can be changed from Python, no recompilation).
+#
+# References
+# ++++++++++
+#
+# .. [1] Macica CM et al. (2003). Modulation of the Kv3.1b potassium channel
+#        isoform adjusts the fidelity of the firing pattern of auditory
+#        neurons. J Neurosci 23:1133-1141.
+# .. [2] Wang LY, Gan L, Forsythe ID, Kaczmarek LK (1998). Contribution of the
+#        Kv3.1 potassium channel to high-frequency firing in mouse auditory
+#        neurones. J Physiol 509:183-194.
+#
+# Structure based on hh_psc_alpha_neuron.nestml (NEST Initiative, GPL v2+).
+#
+model mntb_kv3_neuron:
+    state:
+        V_m mV = V_m_init        # Membrane potential
+        V_m_old mV = V_m_init    # Membrane potential at previous time step (spike detection)
+        refr_t ms = 0 ms         # Dead-time timer of the spike detector
+
+        Act_m real = alpha_m_init / (alpha_m_init + beta_m_init)      # Na activation m
+        Inact_h real = alpha_h_init / (alpha_h_init + beta_h_init)    # Na inactivation h
+        Act_l real = alpha_l_init / (alpha_l_init + beta_l_init)      # I_LT activation l
+        Inact_r real = alpha_r_init / (alpha_r_init + beta_r_init)    # I_LT inactivation r
+        Act_n real = alpha_n_init / (alpha_n_init + beta_n_init)      # Kv3 activation n
+        Inact_p real = alpha_p_init / (alpha_p_init + beta_p_init)    # Kv3 partial inactivation p
+
+    equations:
+        # synapses: alpha functions (not used in step 1, kept for later MNTB -> LSO coupling)
+        kernel K_syn_inh = (e/tau_syn_inh) * t * exp(-t/tau_syn_inh)
+        kernel K_syn_exc = (e/tau_syn_exc) * t * exp(-t/tau_syn_exc)
+
+        inline I_syn_exc pA = convolve(K_syn_exc, exc_spikes) * pA
+        inline I_syn_inh pA = convolve(K_syn_inh, inh_spikes) * pA
+
+        # ionic currents (outward positive), recordable with a multimeter
+        recordable inline I_Na pA = g_Na * Act_m**3 * Inact_h * (V_m - E_Na)
+        recordable inline I_LT pA = g_LT * Act_l * Inact_r * (V_m - E_K)
+        recordable inline I_Kv3 pA = g_Kv3 * Act_n**3 * (1 - gamma_Kv3 + gamma_Kv3 * Inact_p) * (V_m - E_K)
+        recordable inline I_L pA = g_L * (V_m - E_L)
+
+        # Act_m (sodium activation)
+        inline alpha_m real = k_alpha_m * exp(eta_alpha_m * V_m / mV)
+        inline beta_m real = k_beta_m * exp(eta_beta_m * V_m / mV)
+        Act_m' = (alpha_m * (1 - Act_m) - beta_m * Act_m) / ms
+
+        # Inact_h (sodium inactivation)
+        inline alpha_h real = k_alpha_h * exp(eta_alpha_h * V_m / mV)
+        inline beta_h real = k_beta_h * exp(eta_beta_h * V_m / mV)
+        Inact_h' = (alpha_h * (1 - Inact_h) - beta_h * Inact_h) / ms
+
+        # Act_l (low-threshold K+ current, Kv1)
+        inline alpha_l real = k_alpha_l * exp(eta_alpha_l * V_m / mV)
+        inline beta_l real = k_beta_l * exp(eta_beta_l * V_m / mV)
+        Act_l' = (alpha_l * (1 - Act_l) - beta_l * Act_l) / ms
+
+        # Inact_r (partial inactivation of I_LT)
+        inline alpha_r real = k_alpha_r * exp(eta_alpha_r * V_m / mV)
+        inline beta_r real = k_beta_r * exp(eta_beta_r * V_m / mV)
+        Inact_r' = (alpha_r * (1 - Inact_r) - beta_r * Inact_r) / ms
+
+        # Act_n (Kv3 activation)
+        inline alpha_n real = k_alpha_n * exp(eta_alpha_n * V_m / mV)
+        inline beta_n real = k_beta_n * exp(eta_beta_n * V_m / mV)
+        Act_n' = (alpha_n * (1 - Act_n) - beta_n * Act_n) / ms
+
+        # Inact_p (slow partial inactivation of Kv3)
+        inline alpha_p real = k_alpha_p * exp(eta_alpha_p * V_m / mV)
+        inline beta_p real = k_beta_p * exp(eta_beta_p * V_m / mV)
+        Inact_p' = (alpha_p * (1 - Inact_p) - beta_p * Inact_p) / ms
+
+        V_m' = (-(I_Na + I_LT + I_Kv3 + I_L) + I_e + I_stim + I_syn_exc - I_syn_inh) / C_m
+        refr_t' = -1e3 * ms/s    # dead-time timer counting down to zero (same trick as hh_psc_alpha_neuron)
+
+    parameters:
+        V_m_init mV = -64.5 mV   # Initial membrane potential (resting potential with the default parameters)
+        C_m pF = 10 pF           # Membrane capacitance (0.01 nF)
+
+        # maximal conductances (Macica 2003)
+        g_Na nS = 500 nS         # Sodium (0.5 uS)
+        g_LT nS = 20 nS          # Low-threshold K+, Kv1 (0.02 uS)
+        g_Kv3 nS = 150 nS        # High-threshold K+, Kv3.1 (0.15 uS control; 100 nS = "PMA"; 0 nS = TEA / Kv3.1 KO)
+        g_L nS = 2 nS            # Leak (0.002 uS)
+
+        # reversal potentials
+        E_Na mV = 50 mV          # Sodium
+        E_K mV = -80 mV          # Potassium (I_LT and I_Kv3)
+        E_L mV = -63 mV          # Leak (Macica 2003; Wang 1998 uses -57 mV)
+
+        gamma_Kv3 real = 0.2     # Inactivating fraction of Kv3: (1 - gamma + gamma*p) = (0.8 + 0.2p). Wang 1998: 0.1
+
+        # rate constants: k in 1/ms, eta in 1/mV (Macica 2003, Methods)
+        k_alpha_m real = 76.4
+        eta_alpha_m real = 0.037
+        k_beta_m real = 6.93
+        eta_beta_m real = -0.043
+
+        k_alpha_h real = 0.000533
+        eta_alpha_h real = -0.0909
+        k_beta_h real = 7.87
+        eta_beta_h real = 0.0691
+
+        k_alpha_l real = 1.2
+        eta_alpha_l real = 0.03512
+        k_beta_l real = 0.2248
+        eta_beta_l real = -0.0319
+
+        k_alpha_r real = 0.0438
+        eta_alpha_r real = -0.0053
+        k_beta_r real = 0.0562
+        eta_beta_r real = -0.0047
+
+        k_alpha_n real = 0.2719
+        eta_alpha_n real = 0.04
+        k_beta_n real = 0.1974
+        eta_beta_n real = 0.0
+
+        k_alpha_p real = 0.00713
+        eta_alpha_p real = -0.1942
+        k_beta_p real = 0.0935
+        eta_beta_p real = 0.0058  # positive in both Macica (p. 1135) and Wang (p. 185)
+
+        # spike detection (does not affect the dynamics)
+        V_spike_th mV = -10 mV   # Macica 2003 failure criterion
+        refr_T ms = 0.5 ms       # Dead time of the detector
+
+        tau_syn_exc ms = 0.2 ms  # Rise time of the excitatory synaptic alpha function
+        tau_syn_inh ms = 2 ms    # Rise time of the inhibitory synaptic alpha function
+
+        # constant external input current
+        I_e pA = 0 pA
+
+    internals:
+        alpha_m_init real = k_alpha_m * exp(eta_alpha_m * V_m_init / mV)
+        beta_m_init real = k_beta_m * exp(eta_beta_m * V_m_init / mV)
+        alpha_h_init real = k_alpha_h * exp(eta_alpha_h * V_m_init / mV)
+        beta_h_init real = k_beta_h * exp(eta_beta_h * V_m_init / mV)
+        alpha_l_init real = k_alpha_l * exp(eta_alpha_l * V_m_init / mV)
+        beta_l_init real = k_beta_l * exp(eta_beta_l * V_m_init / mV)
+        alpha_r_init real = k_alpha_r * exp(eta_alpha_r * V_m_init / mV)
+        beta_r_init real = k_beta_r * exp(eta_beta_r * V_m_init / mV)
+        alpha_n_init real = k_alpha_n * exp(eta_alpha_n * V_m_init / mV)
+        beta_n_init real = k_beta_n * exp(eta_beta_n * V_m_init / mV)
+        alpha_p_init real = k_alpha_p * exp(eta_alpha_p * V_m_init / mV)
+        beta_p_init real = k_beta_p * exp(eta_beta_p * V_m_init / mV)
+
+    input:
+        exc_spikes <- excitatory spike
+        inh_spikes <- inhibitory spike
+        I_stim pA <- continuous
+
+    output:
+        spike
+
+    update:
+        # HH-type dynamics: the ODEs are always integrated; refr_t only blocks double detection
+        V_m_old = V_m
+        if refr_t > 0 ms:
+            integrate_odes(V_m, Act_m, Inact_h, Act_l, Inact_r, Act_n, Inact_p, refr_t)
+        else:
+            integrate_odes(V_m, Act_m, Inact_h, Act_l, Inact_r, Act_n, Inact_p)
+
+    onCondition(refr_t <= 0 ms and V_m > V_spike_th and V_m_old > V_m):
+        # local maximum above V_spike_th
+        refr_t = refr_T
+        emit_spike()
+
+

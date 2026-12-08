@@ -1,0 +1,7 @@
+,Macica,model
+rest (mV),-64.2,-64.2
+1:1 following (control),300 Hz: no failures,300 Hz: 0 failures / 40 pulses
+"critical frequency, model (control)",350 Hz,350 Hz
+PMA at 350-360 Hz,"fewer failures, regular delay","350 Hz: failures 2 -> 0, SD 0.170 -> 0.039 ms; 360 Hz: failures 6 -> 0, SD 0.175 -> 0.069 ms"
+PMA at 410 Hz,smaller effect,failures 13 -> 13
+Fig. 7b,"single AP at every step, control and PMA","APs per step: control: 0/0/0/1/3, PMA: 0/0/0/1/2"
