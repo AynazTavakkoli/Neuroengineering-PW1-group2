@@ -1,0 +1,164 @@
+model hh_neuron_sca13_35C_Het_LT26_phi:
+    # MNTB neuron at 35 C (REF3): same as hh_neuron_sca13_23C, with the rates scaled from
+    # 23 to 35 C by the Q10 of Lorteije et al. 2009: factor = Q10^((35 - 23) / 10).
+    # Steady states and E_L are unchanged; conductances and initial state: see below.
+    # Maximal conductances scaled with temperature, factor = Q10^((T - 23) / 10):
+    # Kv3 Q10 1 and I_LT (Kv1) Q10 2 (Cao & Oertel 2005, mouse octopus cells, 23-33 C);
+    # Na Q10 1.64 and leak Q10 1.85 (Fohlmeister et al. 2010, rat retinal ganglion cells, 23-37 C).
+    # E_L is not changed; at 35 C the resting potential moves to -64.66 mV.
+    # Kv3 channels as heteromers and homomers (g_Kv3 = 150 nS in every genotype):
+    # WT = Kv3.1/Kv3.3 heteromer with the Wang/Macica kinetics (s_het = 1);
+    # Kv3.3 KO = Kv3.1 homomer, Kv3.1 KO = Kv3.3 homomer, with the Channelpedia fits
+    # (rat channels in CHO, rates at 35 C from the 25 and 35 C fits), current n^3 * (r + (1 - r) * q).
+    # PMA: s_het = 0.665 (same total Kv3 as the previous model). Spike when V_m crosses -10 mV upwards.
+    # I_LT: g_LT 26 nS (Na500: 30 nS), E_L set again for rest at -64.2 mV at 23 C.
+    # Chosen from the repolarization analysis (g_LT scan 20-30 nS).
+    state:
+        V_m mV = -64.656 mV      # resting potential at 35 C with the conductance factors
+        V_m_old mV = -64.656 mV
+        refr_t ms = 0 ms
+
+        # gating variables (steady state at -64.66 mV)
+        n real = 0.093975799     # heteromer activation (Wang/Macica)
+        p real = 0.999968247     # heteromer inactivation (Wang/Macica)
+        n31 real = 0.202529899   # Kv3.1 homomer activation
+        q31 real = 0.908782101   # Kv3.1 homomer inactivation
+        n33 real = 0.104047284   # Kv3.3 homomer activation
+        q33 real = 0.975670852   # Kv3.3 homomer inactivation
+        l real = 0.120451213     # I_LT activation
+        r real = 0.447571064     # I_LT inactivation
+        m real = 0.058837356     # I_Na activation
+        h real = 0.669140583     # I_Na inactivation
+
+    parameters:
+        # maximal conductances
+        g_LT nS = 26.0 nS
+        g_Na nS = 500.0 nS
+        g_L nS = 3.0 nS          # leak
+
+        # Kv3: total conductance and scale factor of each channel type
+        g_Kv3 nS = 150.0 nS      # total Kv3 conductance
+        s_het real = 1.0         # Kv3.1/Kv3.3 heteromer (1 = WT, 0.665 = PMA, 0 = KO or TEA)
+        s_h31 real = 0.0         # Kv3.1 homomer (1 = Kv3.3 KO)
+        s_h33 real = 0.0         # Kv3.3 homomer (1 = Kv3.1 KO)
+        r_Kv31 real = 0.1544     # Kv3.1 homomer non-inactivating fraction
+        r_Kv33 real = 0.0740     # Kv3.3 homomer non-inactivating fraction
+
+        # temperature factors on the rates (Q10 of Lorteije et al. 2009, from 23 to 35 C)
+        phi_m real = 3.737        # Na activation (Q10 3)
+        phi_h real = 2.802        # Na inactivation (Q10 2.36)
+        phi_l real = 3.737        # I_LT activation (Q10 3)
+        phi_n real = 6.899        # heteromer activation (Q10 5)
+        phi_r real = 1.0         # I_LT inactivation (no Q10 given)
+        phi_n31 real = 1.0
+        phi_p real = 1.0         # heteromer inactivation (no Q10 given)
+
+        # shift of the I_LT activation curve
+        dV_l mV = -10.0 mV
+
+        # temperature factors on the maximal conductances (1 at 23 C)
+        F_Na real = 1.811         # Na (Q10 1.64)
+        F_LT real = 2.297         # I_LT (Q10 2)
+        F_Kv3 real = 1.0        # Kv3 (Q10 1)
+        F_L real = 2.092          # leak (Q10 1.85)
+
+        # reversal potentials
+        E_K mV = -80.0 mV
+        E_Na mV = 50.0 mV
+        E_L mV = -58.734 mV      # set for a resting potential of -64.2 mV at 23 C (g_LT 26 nS)
+
+        C_m pF = 10.0 pF         # membrane capacitance
+        refr_T ms = 0.5 ms       # refractory period
+
+        # synaptic and stimulus parameters
+        tau_syn_exc ms = 0.2 ms
+        tau_syn_inh ms = 2.0 ms
+        I_e pA = 0 pA            # constant input current
+
+    equations:
+        # synapses
+        kernel K_syn_inh = (e/tau_syn_inh) * t * exp(-t/tau_syn_inh)
+        kernel K_syn_exc = (e/tau_syn_exc) * t * exp(-t/tau_syn_exc)
+        inline I_syn_exc pA = convolve(K_syn_exc, exc_spikes) * pA
+        inline I_syn_inh pA = convolve(K_syn_inh, inh_spikes) * pA
+
+        # Kv3 currents: heteromer, Kv3.1 homomer, Kv3.3 homomer
+        recordable inline I_Kvhet pA = F_Kv3 * s_het * g_Kv3 * n**3 * (0.8 + 0.2 * p) * (V_m - E_K)
+        recordable inline I_Kv31 pA = F_Kv3 * s_h31 * g_Kv3 * n31**3 * (r_Kv31 + (1 - r_Kv31) * q31) * (V_m - E_K)
+        recordable inline I_Kv33 pA = F_Kv3 * s_h33 * g_Kv3 * n33**3 * (r_Kv33 + (1 - r_Kv33) * q33) * (V_m - E_K)
+        recordable inline I_HT pA = I_Kvhet + I_Kv31 + I_Kv33
+
+        # other ionic currents
+        recordable inline I_LT pA = F_LT * g_LT * l * r * (V_m - E_K)
+        recordable inline I_Na pA = F_Na * g_Na * (m**3) * h * (V_m - E_Na)
+        recordable inline I_Leak pA = F_L * g_L * (V_m - E_L)
+
+        # heteromer kinetics (Wang/Macica)
+        inline alpha_n real = 0.2719 * exp(0.04 * V_m / mV)
+        inline beta_n real  = 0.1974
+        n' = phi_n * (alpha_n * (1 - n) - beta_n * n) / ms
+
+        inline alpha_p real = 0.00713 * exp(-0.1942 * V_m / mV)
+        inline beta_p real  = 0.0935 * exp(0.0058 * V_m / mV)
+        p' = phi_p * (alpha_p * (1 - p) - beta_p * p) / ms
+
+        # Kv3.1 homomer kinetics (Channelpedia, rates at 35 C)
+        inline alpha_n31 real = 1.24338 * exp(0.0297396 * V_m / mV)
+        inline beta_n31 real  = 1.01871 * exp(0.00545943 * V_m / mV)
+        n31' = phi_n31 * (alpha_n31 * (1 - n31) - beta_n31 * n31) / ms
+
+        inline alpha_q31 real = 0.000139047 * exp(-0.0278863 * V_m / mV)
+        inline beta_q31 real  = 0.000448037 * exp(0.0257658 * V_m / mV)
+        q31' = (alpha_q31 * (1 - q31) - beta_q31 * q31) / ms
+
+        # Kv3.3 homomer kinetics (Channelpedia, rates at 35 C)
+        inline alpha_n33 real = 1.22644 * exp(0.0239679 * V_m / mV)
+        inline beta_n33 real  = 1.07038 * exp(-0.0114372 * V_m / mV)
+        n33' = (alpha_n33 * (1 - n33) - beta_n33 * n33) / ms
+
+        inline alpha_q33 real = 0.000259662 * exp(-0.024503 * V_m / mV)
+        inline beta_q33 real  = 0.000537909 * exp(0.0438553 * V_m / mV)
+        q33' = (alpha_q33 * (1 - q33) - beta_q33 * q33) / ms
+
+        # I_LT kinetics (activation shifted by dV_l)
+        inline alpha_l real = 1.2 * exp(0.03512 * (V_m - dV_l) / mV)
+        inline beta_l real  = 0.2248 * exp(-0.0319 * (V_m - dV_l) / mV)
+        l' = phi_l * (alpha_l * (1 - l) - beta_l * l) / ms
+
+        inline alpha_r real = 0.0438 * exp(-0.0053 * V_m / mV)
+        inline beta_r real  = 0.0562 * exp(-0.0047 * V_m / mV)
+        r' = phi_r * (alpha_r * (1 - r) - beta_r * r) / ms
+
+        # I_Na kinetics (Wang h)
+        inline alpha_m real = 76.4 * exp(0.037 * V_m / mV)
+        inline beta_m real  = 6.93 * exp(-0.043 * V_m / mV)
+        m' = phi_m * (alpha_m * (1 - m) - beta_m * m) / ms
+
+        inline alpha_h real = 0.00013 * exp(-0.1216 * V_m / mV)
+        inline beta_h real  = 1.999 * exp(0.0384 * V_m / mV)
+        h' = phi_h * (alpha_h * (1 - h) - beta_h * h) / ms
+
+        # membrane potential
+        V_m' = ( -(I_HT + I_LT + I_Na + I_Leak) + I_e + I_stim + I_syn_exc - I_syn_inh ) / C_m
+
+        # refractory timer
+        refr_t' = -1e3 * ms/s
+
+    input:
+        exc_spikes <- excitatory spike
+        inh_spikes <- inhibitory spike
+        I_stim pA <- continuous
+
+    output:
+        spike
+
+    update:
+        V_m_old = V_m
+        if refr_t > 0 ms:
+            integrate_odes(V_m, n, p, n31, q31, n33, q33, l, r, m, h, refr_t)
+        else:
+            integrate_odes(V_m, n, p, n31, q31, n33, q33, l, r, m, h)
+
+    onCondition(refr_t <= 0 ms and V_m_old <= -10 mV and V_m > -10 mV):
+        refr_t = refr_T
+        emit_spike()

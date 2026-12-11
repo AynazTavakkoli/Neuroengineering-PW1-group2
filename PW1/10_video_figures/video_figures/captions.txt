@@ -1,0 +1,35 @@
+fig01_pathway.png
+Figure 1 | Sound localization relies on precise timing in the auditory brainstem. MNTB neurons relay signals with high temporal precision and express the Kv3.3 potassium channel. In mice carrying the SCA13 mutation R420H, MNTB neurons fire broader spikes, have a lower input resistance and fail at 500 Hz (REF4).
+
+fig02_model.png
+Figure 2 | Model. A single-compartment Hodgkin–Huxley neuron with four currents. Na+ generates the spike upstroke; Kv3 (Kv3.1/Kv3.3) opens only during the spike and repolarizes it quickly, allowing high-frequency firing; Kv1 is active near rest and limits each input to one spike; a leak sets the resting potential. Parameters from published MNTB recordings (REF1, REF2).
+
+fig03_REF1_paradox.png
+Figure 3 | Validation against REF1 (23 °C, 40 pulses of 1.4 nA, 0.25 ms, as in Macica et al. 2003). The model follows every pulse up to 340 Hz and starts failing at 350 Hz (REF1 model: 350 Hz). Reducing Kv3 by one third, as PMA does, reduces failures at 350 Hz from 4 to 0 and makes spike timing more regular (A), as observed in REF1; at higher frequencies the benefit fades (B).
+
+fig04_REF2_DTX_TEA.png
+Figure 4 | Validation against REF2 (23 °C, single spike from a 0.5 ms, 1.5 nA pulse, as in Wang et al. 1998). Blocking most Kv1 (dendrotoxin) leaves the spike width almost unchanged (×1.04), while blocking Kv3 (TEA) makes the spike 41% wider, as in REF2: Kv3, not Kv1, repolarizes the spike.
+
+fig05_temperature.png
+Figure 5 | From 23 to 35 °C without refitting. Scaling only the channel rates to 35 °C leaves the input resistance too high (195 MΩ). Also scaling the maximal conductances with Q10 values from the literature predicts the REF3 wild type: input resistance 85 vs 79 MΩ, spike half-width 0.29 vs 0.31 ± 0.08 ms.
+
+fig06_REF3_TEA_current.png
+Figure 6 | Predicted Kv3 current at 35 °C. Voltage-clamp steps from −60 mV (REF3 protocol). The TEA-sensitive (Kv3) current of the model at +10 mV is 4.0 nA, matching REF3 (4.0 ± 2.4 nA).
+
+fig07_REF3_knockouts.png
+Figure 7 | Knockouts (REF3, 35 °C). Removing Kv3.1 or Kv3.3 leaves the remaining subunit as a homomer. The model keeps the measured currents (KO/WT 0.87 and 0.82 vs 0.82 and 0.85) but underestimates spike broadening (×1.19 and ×1.14 vs ×1.39 and ×1.42): the main limitation of the model.
+
+fig08_R420H_B1_B2.png
+Figure 8 | R420H silences Kv3.3. Two extremes: Kv3.1 fully replaces it (B1) or does not (B2, half of the Kv3 left). B2 reproduces the spike broadening of R420H mice (×1.24 vs ×1.23) and part of the slower repolarization (×0.75 vs ×0.67), but not the lower input resistance (×0.93 vs ×0.63).
+
+fig09_prediction_voltage_clamp.png
+Figure 9 | Model prediction. Fewer Kv3 channels (B2) or all channels opening about 1.7 times more slowly (B1) give the same spike broadening (×1.24 and ×1.24). In voltage clamp (step from −60 to +10 mV) they differ: the current falls to 35% of WT with fewer channels, and to 69% with slower channels, rising more slowly (half-time 0.69 vs 0.41 ms). Oocyte studies show that R420H reduces current without changing kinetics, favouring the first.
+
+fig10_input_resistance.png
+Figure 10 | What lowers the input resistance? Losing Kv3 does not (B2: ×0.93). Each candidate conductance is added to B2 until input resistance matches REF4 (×0.63). Only a leak-like conductance, open at rest, keeps the spike broadening (×1.20); extra Kv1 or Kv3.1, which open during the spike, cancel it (×1.05 and ×0.97).
+
+fig11_500Hz.png
+Figure 11 | High-frequency transmission. Synaptic-like input (alpha current, τ 0.2 ms) set at 110% of the minimum that drives the WT 1:1 at 500 Hz, same input for both. Both follow every input at 100 and 200 Hz; at 500 Hz the mutant follows 75% of inputs (REF4: failures only at 500 Hz). Slower repolarization leaves fewer Na+ channels available before each input (22% vs 39%). The size of the deficit depends on input strength.
+
+fig12_summary.png
+Figure 12 | Summary. The model reproduces REF1 and REF2 and predicts the REF3 wild type at 35 °C. It underestimates knockout broadening. For R420H it reproduces the spike broadening and the failures at 500 Hz; the lower input resistance requires an additional, leak-like change.
